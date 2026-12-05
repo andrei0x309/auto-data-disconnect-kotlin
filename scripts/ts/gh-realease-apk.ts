@@ -5,7 +5,7 @@ import { $ } from "bun";
 // 1. CONFIGURATION VARIABLES
 // ==========================================
 const CONFIG = {
-  buildGradlePath: "./app/build.gradle.kts", // or "./app/build.gradle"
+  buildGradlePath: "./app/build.gradle",
   debugApkPath: "./app/build/outputs/apk/debug/app-debug.apk",
   changelogPath: "./CHANGELOG.md",
 };
