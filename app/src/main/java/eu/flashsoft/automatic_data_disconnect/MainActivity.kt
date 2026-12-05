@@ -28,7 +28,6 @@ import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.* // Import coroutine dependencies
 import java.io.IOException
-import java.util.concurrent.TimeUnit // Import TimeUnit
 import androidx.core.content.edit
 import android.content.SharedPreferences
 
@@ -332,7 +331,6 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                 putInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
                 putBoolean(AppConstants.NETWORK_STATUS_KEY, WorkerHelper.isMobileOnAllNetworks(applicationContext))
                 putBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
-                putBoolean(AppConstants.IS_SERVICE_NOTIFICATION_ENABLED_A13_KEY, false)
             }
 
 
@@ -353,9 +351,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         val navController: NavController = navHostFragment.navController
 
-        navController.addOnDestinationChangedListener { controller, destination, arguments ->
+        navController.addOnDestinationChangedListener { _, destination, _ ->
             Log.d(AppConstants.MAIN_ACTIVITY_TAG, "Destination changed ${destination.id} ${R.id.navigation_home}")
-
         }
 
         // Passing each menu ID as a set of Ids because each
@@ -512,7 +509,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         val dataStatus =  sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)
 
         // Calculate the target disconnect time in milliseconds
-        val targetDisconnectTimeMillis = disconnectTimestamp + TimeUnit.MINUTES.toMillis(disconnectTimerMinutes.toLong())
+        val targetDisconnectTimeMillis =
+            DisconnectCountdown.deadlineMillis(disconnectTimestamp, disconnectTimerMinutes)
 
         // Launch a coroutine in the activity's scope to update the UI every second
         activityScope.launch {
@@ -553,17 +551,11 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
      * Updates the timer TextView with the remaining time.
      * @param remainingTimeMillis The remaining time in milliseconds.
      */
-    @SuppressLint("DefaultLocale", "SetTextI18n")
+    @SuppressLint("SetTextI18n")
     private fun updateTimerDisplay(remainingTimeMillis: Long? = null) {
 
         if (remainingTimeMillis != null) {
-            // Calculate minutes and seconds from milliseconds
-            val minutes = TimeUnit.MILLISECONDS.toMinutes(remainingTimeMillis)
-            val seconds = TimeUnit.MILLISECONDS.toSeconds(remainingTimeMillis) % 60 // Get remaining seconds
-
-            // Format the time as MM:SS
-            val timeString = String.format("%02d:%02d", minutes, seconds)
-            timerTextView.text = timeString
+            timerTextView.text = DisconnectCountdown.formatRemainingMillis(remainingTimeMillis)
         } else {
             timerTextView.text = "Timer not active"
             timerTextView.visibility = View.INVISIBLE

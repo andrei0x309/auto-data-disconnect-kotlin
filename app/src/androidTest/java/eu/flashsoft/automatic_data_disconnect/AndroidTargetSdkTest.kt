@@ -14,11 +14,12 @@ import org.junit.Assert.*
  * See [testing documentation](http://d.android.com/tools/testing).
  */
 @RunWith(AndroidJUnit4::class)
-class ExampleInstrumentedTest {
+class AndroidTargetSdkTest {
     @Test
-    fun useAppContext() {
+    fun appTargetsAndroid37() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals("eu.flashsoft.automatic_data_disconnect", appContext.packageName)
+        assertEquals(37, appContext.applicationInfo.targetSdkVersion)
     }
 }

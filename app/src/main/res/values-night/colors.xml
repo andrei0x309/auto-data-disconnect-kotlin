@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="log_background">#1E1E1E</color>
+    <color name="log_border">#66FFFFFF</color>
+    <color name="log_text">#E0E0E0</color>
+    <color name="log_error_text">#FF8A80</color>
+</resources>

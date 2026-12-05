@@ -5,7 +5,6 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 
-@Suppress("SpellCheckingInspection")
 object RootUtil {
     val isDeviceRooted: Boolean
         get() = checkRootMethod1() || checkRootMethod2() || checkRootMethod3()
@@ -40,7 +39,7 @@ object RootUtil {
             process = Runtime.getRuntime().exec(arrayOf("/system/xbin/which", "su"))
             val `in` = BufferedReader(InputStreamReader(process.inputStream))
             `in`.readLine() != null
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
             false
         } finally {
             process?.destroy()

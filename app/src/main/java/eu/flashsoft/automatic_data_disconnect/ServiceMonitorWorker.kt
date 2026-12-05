@@ -1,8 +1,6 @@
 package eu.flashsoft.automatic_data_disconnect
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import android.util.Log
 import androidx.work.Worker
 import androidx.work.WorkerParameters

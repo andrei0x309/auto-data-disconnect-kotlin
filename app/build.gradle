@@ -1,18 +1,21 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+
 plugins {
-    id 'com.android.application'
-    id 'kotlin-android'
+    alias libs.plugins.android.application
+    alias libs.plugins.kotlin.android
 }
 
 android {
-
+    compileSdk = 37
 
     defaultConfig {
         applicationId "eu.flashsoft.automatic_data_disconnect"
-        minSdkVersion 23
-        compileSdk 35
-        targetSdkVersion 35
-        versionCode 5
-        versionName '1.5'
+        minSdkVersion 24
+        //noinspection EditedTargetSdkVersion,OldTargetApi
+        targetSdkVersion 37
+        versionCode 6
+        versionName '2.0.0'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled true
     }
@@ -27,38 +30,45 @@ android {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
     }
-    kotlinOptions {
-        jvmTarget = '21'
-    }
+
     namespace 'eu.flashsoft.automatic_data_disconnect'
 }
+
+kotlin {
+    compilerOptions {
+        languageVersion = KotlinVersion.KOTLIN_2_0
+        // Optional: Set jvmTarget
+         jvmTarget = JvmTarget.JVM_21
+    }
+}
+
 
 dependencies {
     //def work_version = ""
     // Kotlin + coroutines
-    implementation "androidx.work:work-runtime-ktx:2.10.1"
-    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.9.0'
+    implementation libs.androidx.work.runtime.ktx
+    implementation libs.androidx.lifecycle.runtime.ktx
 
     //noinspection GradleDependency
-    implementation 'androidx.core:core-ktx:1.16.0'
+    implementation libs.androidx.core.ktx
 
-    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation libs.androidx.appcompat
 
-    implementation 'com.google.android.material:material:1.12.0'
+    implementation libs.material
 
-    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
-    implementation 'androidx.vectordrawable:vectordrawable:1.2.0'
+    implementation libs.androidx.constraintlayout
+    implementation libs.androidx.vectordrawable
 
-    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.9.0'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.0'
+    implementation libs.androidx.lifecycle.livedata.ktx
+    implementation libs.androidx.lifecycle.viewmodel.ktx
 
-    implementation 'androidx.navigation:navigation-fragment-ktx:2.9.0'
+    implementation libs.androidx.navigation.fragment.ktx
 
-    implementation 'androidx.navigation:navigation-ui-ktx:2.9.0'
-    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
-    testImplementation 'junit:junit:4.13.2'
+    implementation libs.androidx.navigation.ui.ktx
+    implementation libs.androidx.legacy.support.v4
+    testImplementation libs.junit
     //noinspection GradleDependency
-    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation libs.androidx.junit
     //noinspection GradleDependency
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    androidTestImplementation libs.androidx.espresso.core
 }

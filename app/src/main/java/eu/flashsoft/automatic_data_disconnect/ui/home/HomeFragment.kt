@@ -1,6 +1,5 @@
 package eu.flashsoft.automatic_data_disconnect.ui.home
 
-import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
@@ -23,12 +22,11 @@ class HomeFragment : Fragment() {
 
     lateinit var root: View
 
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
+    ): View {
 //        homeViewModel = ViewModelProvider(this).get(HomeViewModel::class.java)
         root = inflater.inflate(R.layout.fragment_home, container, false)
         /*val textView: TextView = root.findViewById(R.id.text_home)
@@ -41,7 +39,6 @@ class HomeFragment : Fragment() {
     }
 
 
-    @RequiresApi(Build.VERSION_CODES.M)
     private fun initView () {
         val mA:MainActivity = activity as MainActivity
         mA.swAppEnable = root.findViewById(R.id.appSwitch)

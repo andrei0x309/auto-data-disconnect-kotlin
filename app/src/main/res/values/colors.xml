@@ -12,5 +12,9 @@
     <color name="light_blue_A200">#FF40C4FF</color>
     <color name="light_blue_A400">#FF00B0FF</color>
     <color name="black_overlay">#66000000</color>
+    <color name="log_background">#FFFFFF</color>
+    <color name="log_border">#66000000</color>
+    <color name="log_text">#212121</color>
+    <color name="log_error_text">#800F0F</color>
 
 </resources>

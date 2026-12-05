@@ -17,7 +17,7 @@ object AppConstants {
     const val IS_SERVICE_ENABLED_KEY = "isServiceEnabled" // Key for the boolean flag
     const val IS_LOGS_ENABLED_KEY = "isLogsEnabled" // Key for the boolean flag
     const val IS_WIFI_DISCONNECT_ENABLED_KEY = "isWifiDisconnectEnabled" // Key for the boolean flag
-    const val IS_SERVICE_NOTIFICATION_ENABLED_A13_KEY = "isServiceNotificationEnabledA13" // Key for the boolean flag
+
     const val DISCONNECT_TIMER_KEY = "disconnectTimerMin"
     const val DISCONNECT_TIMESTAMP = "disconnectStamp"
     const val PREFERENCES_INITIALIZED_KEY = "initialized"

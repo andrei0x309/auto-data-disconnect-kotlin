@@ -25,7 +25,7 @@ class DisconnectWorker(appContext: Context, workerParams: WorkerParameters) :
             val commands = arrayOf("svc data disable", "svc wifi disable")
 
             for (cmd in commands) {
-            var command = arrayOf(cmd)
+            val command = arrayOf(cmd)
             if (!wifiAlso && command[0] == "svc wifi disable") continue
             val p = Runtime.getRuntime().exec("su")
             val os = DataOutputStream(p.outputStream)

@@ -27,6 +27,7 @@
                 android:layout_height="match_parent"
                 android:background="@drawable/logs_border"
                 android:padding="4dp"
+                android:textColor="@color/log_text"
                 android:textSize="16sp" />
 
         </HorizontalScrollView>
@@ -88,7 +89,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:textColor="#800F0F"
+        android:textColor="@color/log_error_text"
         android:textSize="16sp"
         app:layout_constraintEnd_toStartOf="@+id/guideline4"
         app:layout_constraintStart_toStartOf="@+id/scrollView2"

@@ -1,6 +1,5 @@
 package eu.flashsoft.automatic_data_disconnect
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,7 +17,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit // Import the KTX edit extension function
 import kotlinx.coroutines.*
-import java.util.concurrent.TimeUnit
 
 class MobileDataMonitorService : Service() {
 
@@ -185,7 +183,6 @@ class MobileDataMonitorService : Service() {
     /**
      * Starts a coroutine to update the notification with the remaining time.
      */
-    @SuppressLint("DefaultLocale")
     private fun startNotificationTimer() {
         // Cancel any existing timer job before starting a new one
         stopNotificationTimer()
@@ -203,7 +200,8 @@ class MobileDataMonitorService : Service() {
             val disconnectTimestamp = sharedPreferences.getLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
 
             // Calculate the target disconnect time in milliseconds
-            val targetDisconnectTimeMillis = disconnectTimestamp + TimeUnit.MINUTES.toMillis(disconnectTimerMinutes.toLong())
+            val targetDisconnectTimeMillis =
+                DisconnectCountdown.deadlineMillis(disconnectTimestamp, disconnectTimerMinutes)
 
             Log.d(AppConstants.SERVICE_TAG, "Notification timer coroutine started.")
 
@@ -215,8 +213,6 @@ class MobileDataMonitorService : Service() {
                     // Timer has reached zero or gone past
                     updateNotification("Disconnecting network...") // Update notification text
                     // The Worker should handle the actual disconnect and potentially stop the service
-                    stopNotificationTimer() // Stop the timer coroutine
-
                     delay(1000)
 
                     updateNotification("Network disconnected")
@@ -225,11 +221,7 @@ class MobileDataMonitorService : Service() {
                     break // Exit the loop
                 } else {
                     // Calculate minutes and seconds
-                    val minutes = TimeUnit.MILLISECONDS.toMinutes(remainingTimeMillis)
-                    val seconds = TimeUnit.MILLISECONDS.toSeconds(remainingTimeMillis) % 60
-
-                    // Format the time as MM:SS
-                    val timeString = String.format("%02d:%02d", minutes, seconds)
+                    val timeString = DisconnectCountdown.formatRemainingMillis(remainingTimeMillis)
 
                     // Update the notification content text
                     updateNotification("Disconnecting in $timeString")

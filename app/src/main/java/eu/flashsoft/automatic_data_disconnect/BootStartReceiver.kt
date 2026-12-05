@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 
 class BootStartReceiver : BroadcastReceiver() {
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> {

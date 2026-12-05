@@ -336,16 +336,4 @@ class LogsFragment : Fragment() {
     //     // Optionally stop log updates or clear display when fragment is paused
     // }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        // Clear references to views to prevent memory leaks
-        // The lifecycleScope tied to viewLifecycleOwner will be cancelled automatically
-        // when the view is destroyed, stopping any running coroutines launched with it.
-        // Explicitly setting view references to null is a good practice.
-        // logTxtBox = null // If using nullable vars
-        // clearLogsBtn = null
-        // logsProgressBar = null
-        // errorLogsTxt = null
-        // errorImg = null
-    }
 }
