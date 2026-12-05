@@ -5,7 +5,7 @@ import { $ } from "bun";
 // 1. CONFIGURATION VARIABLES
 // ==========================================
 const CONFIG = {
-  buildGradlePath: "./app/build.gradle.kts", // or "./app/build.gradle"
+  buildGradlePath: "./app/build.gradle",
   debugApkPath: "./app/build/outputs/apk/debug/app-debug.apk",
   changelogPath: "./CHANGELOG.md",
 };
@@ -14,15 +14,13 @@ const CONFIG = {
 // 2. RELEASE FLOW
 // ==========================================
 async function main() {
-  // Read files
-  const gradleText = await Bun.file(CONFIG.buildGradlePath).text();
-  const changelogText = await Bun.file(CONFIG.changelogPath).text();
-
+  // Verify APK exists
   if (!(await Bun.file(CONFIG.debugApkPath).exists())) {
     throw new Error(`APK not found at: ${CONFIG.debugApkPath}`);
   }
 
-  // Extract versionName
+  // Extract versionName from build.gradle
+  const gradleText = await Bun.file(CONFIG.buildGradlePath).text();
   const versionMatch = gradleText.match(/versionName\s*=?\s*["']([^"']+)["']/);
   if (!versionMatch?.[1]) {
     throw new Error(`Could not find versionName in ${CONFIG.buildGradlePath}`);
@@ -30,18 +28,22 @@ async function main() {
   const version = versionMatch[1];
   const tag = version.startsWith("v") ? version : `v${version}`;
 
-  // Extract latest changelog entry
-  const logMatch = changelogText.match(/^##\s+(.+?)\r?\n([\s\S]*?)(?=\r?\n##\s+|$)/m);
-  if (!logMatch) {
-    throw new Error(`Could not parse latest entry in ${CONFIG.changelogPath}`);
+  // Extract latest changelog section (everything from first ## up to the next ##)
+  const changelogText = await Bun.file(CONFIG.changelogPath).text();
+  const sections = changelogText.split(/\r?\n##\s+/);
+  
+  if (sections.length < 2) {
+    throw new Error(`Could not find any '## ' entries in ${CONFIG.changelogPath}`);
   }
-  const notes = `## ${logMatch[1].trim()}\n\n${logMatch[2].trim()}`;
 
-  // Create release and upload APK in one command using Bun's shell
+  // sections[0] is "# Changelog", sections[1] is the latest entry title + all its content
+  const notes = `## ${sections[1].trim()}`;
+
   console.log(`🚀 Publishing ${tag} via GitHub CLI...`);
-  
+  console.log(`\n--- Release Notes Preview ---\n${notes}\n-----------------------------\n`);
+
   await $`gh release create ${tag} ${CONFIG.debugApkPath} --title "Release ${version}" --notes ${notes} --prerelease`;
-  
+
   console.log("🎉 Done!");
 }
 
