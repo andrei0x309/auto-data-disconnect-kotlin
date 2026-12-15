@@ -1,12 +1,5 @@
 *.iml
 .gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
 .DS_Store
 /build
 /captures
@@ -16,3 +9,14 @@ local.properties
 *.log
 /app/release
 
+
+project-context.txt
+
+# Ignore the entire .idea folder
+.idea/
+
+# Optional: Un-ignore specific shared team configurations
+!.idea/codeStyles/
+!.idea/inspectionProfiles/
+!.idea/dictionaries/
+!.idea/runConfigurations/

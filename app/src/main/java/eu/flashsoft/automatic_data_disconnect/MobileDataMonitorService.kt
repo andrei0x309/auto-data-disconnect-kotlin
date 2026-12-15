@@ -6,7 +6,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences // Import SharedPreferences
+import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -108,7 +109,15 @@ class MobileDataMonitorService : Service() {
         // ----------------------------------------------------
 
         createNotificationChannel() // Create notification channel for Android O+
-        startForeground(AppConstants.NOTIFICATION_ID, createNotification()) // Start as a foreground service
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                AppConstants.NOTIFICATION_ID,
+                createNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(AppConstants.NOTIFICATION_ID, createNotification()) // Start as a foreground service
+        }
         registerNetworkCallback() // Register the network listener
     }
 
@@ -213,7 +222,7 @@ class MobileDataMonitorService : Service() {
                     // Timer has reached zero or gone past
                     updateNotification("Disconnecting network...") // Update notification text
                     // The Worker should handle the actual disconnect and potentially stop the service
-                    delay(1000)
+                    delay(1000L)
 
                     updateNotification("Network disconnected")
 
@@ -227,7 +236,7 @@ class MobileDataMonitorService : Service() {
                     updateNotification("Disconnecting in $timeString")
                 }
 
-                delay(1000) // Wait for 1 second
+                delay(1000L) // Wait for 1 second
             }
             Log.d(AppConstants.SERVICE_TAG, "Notification timer coroutine finished.")
         }

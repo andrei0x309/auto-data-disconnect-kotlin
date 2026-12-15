@@ -1,5 +1,7 @@
 # [Root] Auto Data Disconnect
 
+![Auto Data Disconnect Logo](logo.svg)
+
 ## Description
 
 The application does not allow mobile data connection and/or Wi-Fi to stay active for more than a fixed amount of minutes ( 1 to 600 ) that the user has set.

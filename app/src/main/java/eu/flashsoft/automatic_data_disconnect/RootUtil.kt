@@ -11,7 +11,7 @@ object RootUtil {
 
     private fun checkRootMethod1(): Boolean {
         val buildTags = Build.TAGS
-        return buildTags != null && buildTags.contains("test-keys")
+        return buildTags?.contains("test-keys") == true
     }
 
     private fun checkRootMethod2(): Boolean {
@@ -25,7 +25,7 @@ object RootUtil {
             "/system/sd/xbin/su",
             "/system/bin/failsafe/su",
             "/data/local/su",
-            "/su/bin/su"
+            "/su/bin/su",
         )
         for (path in paths) {
             if (File(path).exists()) return true

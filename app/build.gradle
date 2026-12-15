@@ -3,7 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias libs.plugins.android.application
-    alias libs.plugins.kotlin.android
+    alias libs.plugins.kotlin.compose
 }
 
 android {
@@ -26,9 +26,21 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
+    }
+
+    buildFeatures {
+        aidl true
+        compose true
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
     }
 
     namespace 'eu.flashsoft.automatic_data_disconnect'
@@ -65,10 +77,26 @@ dependencies {
     implementation libs.androidx.navigation.fragment.ktx
 
     implementation libs.androidx.navigation.ui.ktx
-    implementation libs.androidx.legacy.support.v4
+
+    // Compose
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.material
+    implementation libs.androidx.compose.ui.tooling.preview
+    debugImplementation libs.androidx.compose.ui.tooling
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.lifecycle.runtime.compose
+
     testImplementation libs.junit
+    testImplementation libs.robolectric
+    testImplementation libs.androidx.test.core.ktx
+    testImplementation libs.androidx.test.ext.junit.ktx
+    testImplementation "androidx.fragment:fragment-testing:1.9.1"
     //noinspection GradleDependency
     androidTestImplementation libs.androidx.junit
     //noinspection GradleDependency
     androidTestImplementation libs.androidx.espresso.core
+
+    implementation libs.rikka.shizuku.api
+    implementation libs.rikka.shizuku.provider
 }
