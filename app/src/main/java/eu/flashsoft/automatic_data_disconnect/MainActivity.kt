@@ -42,27 +42,36 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     lateinit var timerTextView: TextView
     lateinit var statusTextView: TextView
     lateinit var homeFragment: View
+    private var isUpdatingEnableSwitch = false
+    private lateinit var sharedPrefs: SharedPreferences
+    private var awaitingRootPromptResult = false
 
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val shizukuPermissionListener =
-        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-            if (requestCode == PrivilegeHelper.SHIZUKU_REQUEST_CODE) {
-                val msgRes = if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    R.string.shizuku_granted
-                } else {
-                    R.string.shizuku_denied
+    Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == PrivilegeHelper.SHIZUKU_REQUEST_CODE) {
+            val granted = grantResult == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                sharedPrefs.edit(commit = true) {
+                    putBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, true)
                 }
-                Toast.makeText(applicationContext, getString(msgRes), Toast.LENGTH_LONG).show()
             }
+            val msgRes = if (granted) {
+                R.string.shizuku_granted
+            } else {
+                R.string.shizuku_denied
+            }
+            Toast.makeText(applicationContext, getString(msgRes), Toast.LENGTH_SHORT).show()
         }
-    
+    }
+
     private val shizukuBinderListener = Shizuku.OnBinderReceivedListener {
-    runOnUiThread {
-        if (PrivilegeHelper.hasAnyPrivilege()) {
-            val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
-            if (::swAppEnable.isInitialized && sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)) {
-                swAppEnable.isChecked = true
+        runOnUiThread {
+            if (PrivilegeHelper.isShizukuGranted()) {
+                val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
+                if (::swAppEnable.isInitialized && sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)) {
+                    swAppEnable.isChecked = true
                 }
             }
         }
@@ -73,33 +82,41 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         Log.d(AppConstants.MAIN_ACTIVITY_TAG, "Fragment mounted")
 
         grantRootBtn.setOnClickListener {
-            when {
-                PrivilegeHelper.isShizukuGranted() -> {
-                    Toast.makeText(
-                        applicationContext,
-                        getString(R.string.shizuku_already_granted),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-                PrivilegeHelper.isShizukuAvailable() -> {
-                    Shizuku.requestPermission(PrivilegeHelper.SHIZUKU_REQUEST_CODE)
-                }
-                else -> {
-                    try {
-                        Runtime.getRuntime().exec("su")
-                        Toast.makeText(
-                            applicationContext,
-                            getString(R.string.root_granted),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    } catch (e: IOException) {
-                        e.printStackTrace()
-                        Toast.makeText(
-                            applicationContext,
-                            getString(R.string.no_privilege_found),
-                            Toast.LENGTH_LONG
-                        ).show()
+            grantRootBtn.isEnabled = false
+            activityScope.launch {
+                try {
+                    if (PrivilegeHelper.isShizukuGranted()) {
+                        sharedPrefs.edit(commit = true) {
+                            putBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, true)
+                        }
+                        Toast.makeText(this@MainActivity, getString(R.string.shizuku_granted), Toast.LENGTH_SHORT).show()
+                        return@launch
                     }
+
+                    if (PrivilegeHelper.isShizukuAvailable()) {
+                        PrivilegeHelper.requestShizukuPermission()
+                        return@launch
+                    }
+
+                    awaitingRootPromptResult = true
+                    val rootGranted = withContext(Dispatchers.IO) {
+                        PrivilegeHelper.hasRootAccess() // Triggers the prompt once
+                    }
+
+                    if (rootGranted) {
+                        awaitingRootPromptResult = false
+                        sharedPrefs.edit(commit = true) {
+                            putBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, true)
+                        }
+                        Toast.makeText(this@MainActivity, "Root privileges granted!", Toast.LENGTH_SHORT).show()
+                    } else if (!RootUtil.isDeviceRooted) {
+                        awaitingRootPromptResult = false
+                        alertNoRoot()
+                    }
+                    // If device IS rooted and rootGranted was false, keep awaitingRootPromptResult = true
+                    // so onWindowFocusChanged(true) checks the result as soon as you tap "Grant"!
+                } finally {
+                    grantRootBtn.isEnabled = true
                 }
             }
         }
@@ -129,8 +146,13 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             swWiFIAlso.isEnabled = false
         }
 
-        if (!boolAppEnabled || !networkStatus) {
+        if (!boolAppEnabled) {
             statusTextView.text = resources.getString(R.string.service_off)
+        } else if (!networkStatus) {
+            statusTextView.text = resources.getString(
+                if (boolWiFIAlso) R.string.status_networks_off
+                else R.string.status_off
+            )
         } else {
             statusTextView.text = resources.getString(
                 if (boolWiFIAlso) R.string.status_networks_on
@@ -149,17 +171,26 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         swAppEnable.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (isUpdatingEnableSwitch) return@setOnCheckedChangeListener
+
             if (isChecked) {
-                if (!PrivilegeHelper.hasAnyPrivilege()) {
+                val isGranted = sharedPrefs.getBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, false) ||
+                PrivilegeHelper.isShizukuGranted()
+
+                if (!isGranted) {
+                    isUpdatingEnableSwitch = true
                     buttonView.isChecked = false
-                    alertNoRoot()
+                    isUpdatingEnableSwitch = false
+                    alertNoRoot() // Or prompt user to tap "Grant Shizuku / Root Rights" first
                     return@setOnCheckedChangeListener
                 }
+
+                // Privileges are verified — safe to enable service
                 boolWiFIAlso = sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
                 networkStatus = sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)
                 MobileDataMonitorService.enableService(applicationContext)
-                OemHelper.showBackgroundSetupDialogIfNeeded(this)
-                sharedPrefs.edit {
+                OemHelper.showBackgroundSetupDialogIfNeeded(this@MainActivity)
+                sharedPrefs.edit(commit = true) {
                     putBoolean(AppConstants.IS_LOGS_ENABLED_KEY, true)
                     putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
                 }
@@ -167,27 +198,27 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                 swLogs.isEnabled = true
                 swWiFIAlso.isEnabled = true
 
-                if (boolWiFIAlso && !networkStatus) {
-                    statusTextView.text = resources.getString(R.string.status_off)
-                } else if (!networkStatus) {
-                    statusTextView.text = resources.getString(R.string.status_networks_off)
-                } else if (boolWiFIAlso) {
-                    statusTextView.text = resources.getString(R.string.status_networks_on)
+                if (!networkStatus) {
+                    statusTextView.text = resources.getString(
+                        if (boolWiFIAlso) R.string.status_networks_off else R.string.status_off
+                    )
                 } else {
-                    statusTextView.text = resources.getString(R.string.status_on)
+                    statusTextView.text = resources.getString(
+                        if (boolWiFIAlso) R.string.status_networks_on else R.string.status_on
+                    )
                 }
 
                 if (boolWiFIAlso) {
                     swWiFIAlso.isChecked = true
                 } else {
-                    restartApp(applicationContext)
+                    startApp(applicationContext)
                 }
                 startTimer()
                 updateTimerDisplay()
             } else {
                 stopApp(applicationContext)
                 MobileDataMonitorService.disableService(applicationContext)
-                sharedPrefs.edit {
+                sharedPrefs.edit(commit = true) {
                     putBoolean(AppConstants.IS_LOGS_ENABLED_KEY, false)
                 }
                 swLogs.isEnabled = false
@@ -235,43 +266,43 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         timerMinTextEdit.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable) {
-                val sInInt = try {
-                    s.toString().toInt()
-                } catch (_: NumberFormatException) {
-                    0
-                }
-                val currentTimer = sharedPrefs.getInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
-                val isSame = sInInt.compareTo(currentTimer) == 0
-                if (isSame) {
-                    return
-                }
-                if (sInInt !in 1..600) {
-                    timerMinTextEdit.error = "Minutes must be between 1 and 600"
-                } else {
-                    timerMinTextEdit.error = null
-                    sharedPrefs.edit {
-                        putInt(AppConstants.DISCONNECT_TIMER_KEY, sInInt)
+                override fun afterTextChanged(s: Editable) {
+                    val sInInt = try {
+                        s.toString().toInt()
+                    } catch (_: NumberFormatException) {
+                        0
                     }
-
-                    if (MobileDataMonitorService.isServiceEnabled(applicationContext)) {
-                        sharedPrefs.edit {
-                            putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
-                        }
-                        Toast.makeText(applicationContext, "Timer Reset", Toast.LENGTH_SHORT).show()
-                        startTimer()
+                    val currentTimer = sharedPrefs.getInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
+                    val isSame = sInInt.compareTo(currentTimer) == 0
+                    if (isSame) {
+                        return
+                    }
+                    if (sInInt !in 1..600) {
+                        timerMinTextEdit.error = "Minutes must be between 1 and 600"
                     } else {
-                        Toast.makeText(applicationContext, "Timer Set", Toast.LENGTH_SHORT).show()
+                        timerMinTextEdit.error = null
+                        sharedPrefs.edit {
+                            putInt(AppConstants.DISCONNECT_TIMER_KEY, sInInt)
+                        }
+
+                        if (MobileDataMonitorService.isServiceEnabled(applicationContext)) {
+                            sharedPrefs.edit {
+                                putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
+                            }
+                            Toast.makeText(applicationContext, "Timer Reset", Toast.LENGTH_SHORT).show()
+                            startTimer()
+                        } else {
+                            Toast.makeText(applicationContext, "Timer Set", Toast.LENGTH_SHORT).show()
+                        }
+
+                        restartApp(applicationContext)
+                        updateTimerDisplay()
+                        startTimer()
                     }
-
-                    restartApp(applicationContext)
-                    updateTimerDisplay()
-                    startTimer()
                 }
-            }
 
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
         })
 
         timerMinTextEdit.setOnEditorActionListener { v, actionId, _ ->
@@ -286,17 +317,17 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         timerMinTextEdit.onFocusChangeListener = View.OnFocusChangeListener { v, hasFocus ->
             if (!hasFocus) {
                 val imm: InputMethodManager =
-                    getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.hideSoftInputFromWindow(v.windowToken, 0)
             }
         }
     }
 
-    @SuppressLint("SetTextI18n")
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
-            AppConstants.NETWORK_STATUS_KEY -> {
-                val isOn = sharedPreferences?.getBoolean(key, false) == true
+            AppConstants.NETWORK_STATUS_KEY,
+            AppConstants.DISCONNECT_TIMESTAMP -> {
+                val isOn = sharedPreferences?.getBoolean(AppConstants.NETWORK_STATUS_KEY, false) == true
                 val isWifiAlso = sharedPreferences?.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false) == true
                 Log.d("PrefsListener", "$key changed to $isOn")
                 updateTimerDisplay()
@@ -327,7 +358,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
         Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
 
-        val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
+        sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
 
         if (!sharedPrefs.contains(AppConstants.PREFERENCES_INITIALIZED_KEY)) {
             sharedPrefs.edit {
@@ -340,17 +371,11 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                 putBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
             }
         }
-        val hasPrivilege = PrivilegeHelper.hasAnyPrivilege()
-        if (!hasPrivilege) {
-            sharedPrefs.edit { putBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false) }
-            stopApp(applicationContext)
-            alertNoRoot()
-        }
 
         val navView: BottomNavigationView = findViewById(R.id.nav_view)
 
         val navHostFragment =
-            supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
+        supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         val navController: NavController = navHostFragment.navController
 
         navController.addOnDestinationChangedListener { _, destination, _ ->
@@ -369,7 +394,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         supportActionBar?.setLogo(R.drawable.ic_logo)
         supportActionBar?.setDisplayUseLogoEnabled(true)
 
-        val isServiceEnabled = hasPrivilege && sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
+        val isServiceEnabled = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
 
         Log.d(AppConstants.MAIN_ACTIVITY_TAG, " isServiceEnabled $isServiceEnabled ")
 
@@ -381,25 +406,46 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     override fun onResume() {
         super.onResume()
         val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
-        startTimer()
-        timerTextView.visibility = View.VISIBLE
-
-        if (sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)) {
-            val isServiceOn = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
-            val isWifiAlso = sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
-
-            fun getStatusText() = if (isWifiAlso) R.string.status_networks_on else R.string.status_on
-
-            statusTextView.text = resources.getString(
-                if (!isServiceOn) R.string.service_off
-                else getStatusText()
-            )
-        } else {
+        sharedPrefs.registerOnSharedPreferenceChangeListener(this)
+        if (!::timerTextView.isInitialized || !::statusTextView.isInitialized) return
+        val isServiceOn = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
+        val isWifiAlso = sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
+        if (!isServiceOn) {
+            stopTimer()
             statusTextView.text = resources.getString(R.string.service_off)
             timerTextView.visibility = View.INVISIBLE
+            return
         }
-
-        sharedPrefs.registerOnSharedPreferenceChangeListener(this)
+        val isNetworkActuallyOn = WorkerHelper.isMobileOnAllNetworks(applicationContext)
+        if (isNetworkActuallyOn) {
+            val timerMinutes = sharedPrefs.getInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
+            val savedTimestamp = sharedPrefs.getLong(AppConstants.DISCONNECT_TIMESTAMP, 0L)
+            val deadline = DisconnectCountdown.deadlineMillis(savedTimestamp, timerMinutes)
+            if (!sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false) ||
+                savedTimestamp == 0L ||
+                System.currentTimeMillis() >= deadline
+            ) {
+                sharedPrefs.edit {
+                    putBoolean(AppConstants.NETWORK_STATUS_KEY, true)
+                    putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
+                }
+                restartApp(applicationContext)
+            }
+            statusTextView.text = resources.getString(
+                if (isWifiAlso) R.string.status_networks_on else R.string.status_on
+            )
+            startTimer()
+            timerTextView.visibility = View.VISIBLE
+        } else {
+            sharedPrefs.edit {
+                putBoolean(AppConstants.NETWORK_STATUS_KEY, false)
+            }
+            stopTimer()
+            statusTextView.text = resources.getString(
+                if (isWifiAlso) R.string.status_networks_off else R.string.status_off
+            )
+            timerTextView.visibility = View.INVISIBLE
+        }
     }
 
     override fun onPause() {
@@ -407,6 +453,28 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         stopTimer()
         val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && awaitingRootPromptResult) {
+            awaitingRootPromptResult = false
+            activityScope.launch {
+                // Give Magisk/KernelSU 250ms to commit the grant decision
+                kotlinx.coroutines.delay(250L)
+                val granted = withContext(Dispatchers.IO) {
+                    PrivilegeHelper.hasRootAccess()
+                }
+                if (granted) {
+                    sharedPrefs.edit(commit = true) {
+                        putBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, true)
+                    }
+                    Toast.makeText(this@MainActivity, "Root privileges granted!", Toast.LENGTH_SHORT).show()
+                } else {
+                    alertNoRoot()
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -436,7 +504,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         val dataStatus = sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)
 
         val targetDisconnectTimeMillis =
-            DisconnectCountdown.deadlineMillis(disconnectTimestamp, disconnectTimerMinutes)
+        DisconnectCountdown.deadlineMillis(disconnectTimestamp, disconnectTimerMinutes)
 
         activityScope.launch {
             while (isActive) {

@@ -11,6 +11,7 @@ import rikka.shizuku.Shizuku
 import java.io.DataOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import androidx.core.content.edit
 
 enum class PrivilegeBackend {
     SHIZUKU,
@@ -37,17 +38,61 @@ object PrivilegeHelper {
             false
         }
     }
-    fun hasRootAccess(): Boolean {
+    fun requestShizukuPermission() {
+        try {
+            if (isShizukuAvailable()) {
+                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "requestShizukuPermission failed", e)
+        }
+    }
+    fun requestRootAccess(): Boolean {
         if (!RootUtil.isDeviceRooted) return false
+
+        // 1. Trigger su (if already granted, returns true immediately; if first time, triggers the prompt)
+        if (trySingleSuCheck()) return true
+
+        // 2. The su binary likely spawned an asynchronous permission popup and exited immediately.
+        // Poll every 150ms for up to 15 seconds until the user taps "Grant" in the dialog.
+        val deadline = System.currentTimeMillis() + 15_000L
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(150L)
+            if (trySingleSuCheck()) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun trySingleSuCheck(): Boolean {
         return try {
+            val process = ProcessBuilder("su", "-c", "id")
+            .redirectErrorStream(true)
+            .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val exitCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                if (!process.waitFor(3, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    -1
+                } else {
+                    process.exitValue()
+                }
+            } else {
+                process.waitFor()
+            }
+            exitCode == 0 && output.contains("uid=0")
+        } catch (e: Exception) {
+            false
+        }
+    }
+    fun hasRootAccess(): Boolean {
+        return RootUtil.isDeviceRooted && try {
             val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
             process.waitFor() == 0
         } catch (_: Throwable) {
             false
         }
-    }
-    fun hasAnyPrivilege(): Boolean {
-        return isShizukuGranted() || hasRootAccess()
     }
     fun getActiveBackend(): PrivilegeBackend {
         if (isShizukuGranted()) return PrivilegeBackend.SHIZUKU
@@ -62,7 +107,7 @@ object PrivilegeHelper {
         }
         if (hasRootAccess()) {
             Log.d(TAG, "Executing commands via Root (su)")
-            return executeViaRoot(commands)
+            return executeViaRoot(context, commands)
         }
         return false
     }
@@ -117,7 +162,7 @@ object PrivilegeHelper {
             false
         }
     }
-    private fun executeViaRoot(commands: List<String>): Boolean {
+    private fun executeViaRoot(context: Context, commands: List<String>): Boolean {
         return try {
             val process = Runtime.getRuntime().exec("su")
             DataOutputStream(process.outputStream).use { os ->
@@ -127,8 +172,17 @@ object PrivilegeHelper {
                 os.writeBytes("exit\n")
                 os.flush()
             }
-            process.waitFor() == 0
+            val success = process.waitFor() == 0
+            if (!success) {
+                context.getSharedPreferences(AppConstants.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit {
+                    putBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, false)
+                }
+            }
+            success
         } catch (e: Exception) {
+            context.getSharedPreferences(AppConstants.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit { putBoolean(AppConstants.PRIVILEGES_GRANTED_KEY, false) }
             Log.e(TAG, "Root execution error", e)
             false
         }

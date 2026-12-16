@@ -8,6 +8,8 @@
 local.properties
 *.log
 /app/release
+/node_modules
+/screenshots
 
 
 project-context.txt

@@ -1,0 +1,40 @@
+appId: eu.flashsoft.automatic_data_disconnect
+---
+# --- DARK MODE (3 screenshots) ---
+- setDarkMode: enabled
+- launchApp
+- extendedWaitUntil:
+    visible: "Disconnect Data Connection"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: "01_control_dark"
+
+- tapOn: "Logs"
+- extendedWaitUntil:
+    visible: "Clear Logs"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "02_logs_dark"
+
+- tapOn: "About"
+- extendedWaitUntil:
+    visible: "Keep Disconnect Timer Reliable"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "03_about_dark"
+
+# --- LIGHT MODE (2 screenshots) ---
+- setDarkMode: disabled
+- tapOn: "Control"
+- extendedWaitUntil:
+    visible: "Disconnect Data Connection"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "04_control_light"
+
+- tapOn: "About"
+- extendedWaitUntil:
+    visible: "Keep Disconnect Timer Reliable"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: "05_about_light"

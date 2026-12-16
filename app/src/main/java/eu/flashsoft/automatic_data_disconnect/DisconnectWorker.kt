@@ -54,6 +54,10 @@ class DisconnectWorker(appContext: Context, workerParams: WorkerParameters) :
             Context.MODE_PRIVATE,
         )
 
+        if (!sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)) {
+            return Result.success()
+        }
+
         val logOn = sharedPrefs.getBoolean(AppConstants.IS_LOGS_ENABLED_KEY, false)
         val isWifiDisconnectEnabled =
             sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)

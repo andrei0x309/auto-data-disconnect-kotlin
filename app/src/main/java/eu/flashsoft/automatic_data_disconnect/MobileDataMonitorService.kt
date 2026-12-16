@@ -21,14 +21,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-
 class MobileDataMonitorService : Service() {
     private lateinit var connectivityManager: ConnectivityManager
     private lateinit var networkCallback: ConnectivityManager.NetworkCallback
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var mobileDataObserver: android.database.ContentObserver? = null
     private lateinit var sharedPreferences: SharedPreferences
     private var notificationTimerJob: Job? = null
+    private val isDisconnecting = java.util.concurrent.atomic.AtomicBoolean(false)
     companion object {
+        private val activeCellularNetworks = java.util.concurrent.ConcurrentHashMap.newKeySet<android.net.Network>()
+        private val activeWifiNetworks = java.util.concurrent.ConcurrentHashMap.newKeySet<android.net.Network>()
+        fun hasTrackedActiveNetwork(includeWifi: Boolean): Boolean {
+            if (activeCellularNetworks.isNotEmpty()) return true
+            if (includeWifi && activeWifiNetworks.isNotEmpty()) return true
+            return false
+        }
         fun isServiceRunning(context: Context): Boolean {
             val prefs = context.getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
             return prefs.getBoolean(AppConstants.IS_SERVICE_RUNNING_KEY, false)
@@ -81,6 +89,7 @@ class MobileDataMonitorService : Service() {
             startForeground(AppConstants.NOTIFICATION_ID, createNotification())
         }
         registerNetworkCallback()
+        registerMobileDataObserver()
         if (isServiceEnabled(applicationContext) && WorkerHelper.isMobileOnAllNetworks(applicationContext)) {
             sharedPreferences.edit {
                 putBoolean(AppConstants.NETWORK_STATUS_KEY, true)
@@ -88,9 +97,17 @@ class MobileDataMonitorService : Service() {
             }
             WorkerHelper.unregisterDisconnectWorker(applicationContext)
             WorkerHelper.registerDisconnectWorker(applicationContext)
-            startNotificationTimer()
+            startNotificationTimer(System.currentTimeMillis())
         }
     }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (isServiceEnabled(applicationContext)) {
+            startService(applicationContext)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(AppConstants.SERVICE_TAG, "Service started command")
         return START_STICKY
@@ -99,6 +116,7 @@ class MobileDataMonitorService : Service() {
         super.onDestroy()
         Log.d(AppConstants.SERVICE_TAG, "Service destroyed")
         unregisterNetworkCallback()
+        unregisterMobileDataObserver()
         serviceScope.cancel()
         sharedPreferences.edit {
             putBoolean(AppConstants.IS_SERVICE_RUNNING_KEY, false)
@@ -107,6 +125,40 @@ class MobileDataMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? {
         return null
     }
+
+    private fun registerMobileDataObserver() {
+        unregisterMobileDataObserver()
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                super.onChange(selfChange)
+                val isDataOn = WorkerHelper.isMobileOnAllNetworks(applicationContext)
+                Log.d(AppConstants.SERVICE_TAG, "Mobile data setting changed, isDataOn=$isDataOn")
+                if (isDataOn) {
+                    if (notificationTimerJob == null || notificationTimerJob?.isActive != true) {
+                        handleNetworkConnected()
+                    }
+                } else {
+                    handleNetworkDisconnected()
+                }
+            }
+        }
+        mobileDataObserver = observer
+        listOf("mobile_data", "mobile_data0", "mobile_data1").forEach { key ->
+            android.provider.Settings.Global.getUriFor(key)?.let { uri ->
+                contentResolver.registerContentObserver(uri, false, observer)
+            }
+        }
+    }
+
+    private fun unregisterMobileDataObserver() {
+        mobileDataObserver?.let {
+            try {
+                contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {}
+        }
+        mobileDataObserver = null
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val name = "Mobile Data Monitor"
@@ -139,48 +191,60 @@ class MobileDataMonitorService : Service() {
         .setOnlyAlertOnce(true)
         notificationManager.notify(AppConstants.NOTIFICATION_ID, notificationBuilder.build())
     }
-    private fun executeDisconnectNow() {
-        val logOn = sharedPreferences.getBoolean(AppConstants.IS_LOGS_ENABLED_KEY, false)
-        val wifiAlso = sharedPreferences.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
-        val commands = mutableListOf("svc data disable")
-        if (wifiAlso) {
-            commands.add("svc wifi disable")
-        }
-        val cmdSuccess = PrivilegeHelper.executeCommands(applicationContext, commands)
-        Thread.sleep(1500)
-        val disableSuccess = cmdSuccess && !WorkerHelper.isMobileOnAllNetworks(applicationContext)
-        if (logOn) {
-            val currentDate = SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.getDefault()).format(Date())
-            val whatDisconnected = if (wifiAlso) "DATA and WIFI" else "DATA"
-            val backendNote = when (PrivilegeHelper.getActiveBackend()) {
-                PrivilegeBackend.SHIZUKU -> "via Shizuku"
-                PrivilegeBackend.ROOT -> "via Root"
-                PrivilegeBackend.NONE -> ""
-            }
-            val logLine = if (disableSuccess) {
-                "<font color='#114444'>[ $currentDate ]</font> $whatDisconnected was disconnected ($backendNote)\n<br>"
-            } else {
-                "<font color='#114444'>[ $currentDate ]</font> Failed to disconnect $whatDisconnected - missing Root or active Shizuku permission\n<br>"
-            }
-            try {
-                applicationContext.openFileOutput("logs.txt", Context.MODE_APPEND).use {
-                    it.write(logLine.toByteArray())
-                }
-            } catch (e: Exception) {
-                Log.e(AppConstants.SERVICE_TAG, "Failed writing log", e)
-            }
-        }
-        if (disableSuccess) {
+    private suspend fun executeDisconnectNow() {
+        if (!isDisconnecting.compareAndSet(false, true)) return
+        try {
             WorkerHelper.unregisterDisconnectWorker(applicationContext)
-            sharedPreferences.edit {
-                putBoolean(AppConstants.NETWORK_STATUS_KEY, false)
+            val logOn = sharedPreferences.getBoolean(AppConstants.IS_LOGS_ENABLED_KEY, false)
+            val wifiAlso = sharedPreferences.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
+            val commands = mutableListOf("svc data disable")
+            if (wifiAlso) {
+                commands.add("svc wifi disable")
             }
-            updateNotification("Network disconnected")
-        } else {
-            updateNotification("Failed to disconnect network")
+            val cmdSuccess = PrivilegeHelper.executeCommands(applicationContext, commands)
+            kotlinx.coroutines.delay(1500)
+            if (cmdSuccess) {
+                activeCellularNetworks.clear()
+                if (wifiAlso) activeWifiNetworks.clear()
+            }
+            val disableSuccess = cmdSuccess
+            if (logOn) {
+                val currentDate = SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.getDefault()).format(Date())
+                val whatDisconnected = if (wifiAlso) "DATA and WIFI" else "DATA"
+                val backendNote = when (PrivilegeHelper.getActiveBackend()) {
+                    PrivilegeBackend.SHIZUKU -> "via Shizuku"
+                    PrivilegeBackend.ROOT -> "via Root"
+                    PrivilegeBackend.NONE -> ""
+                }
+                val logLine = if (disableSuccess) {
+                    "<font color='#114444'>[ $currentDate ]</font> $whatDisconnected was disconnected ($backendNote)\n<br>"
+                } else {
+                    "<font color='#114444'>[ $currentDate ]</font> Failed to disconnect $whatDisconnected - missing Root or active Shizuku permission\n<br>"
+                }
+                try {
+                    applicationContext.openFileOutput("logs.txt", Context.MODE_APPEND).use {
+                        it.write(logLine.toByteArray())
+                    }
+                } catch (e: Exception) {
+                    Log.e(AppConstants.SERVICE_TAG, "Failed writing log", e)
+                }
+            }
+            if (disableSuccess) {
+                WorkerHelper.unregisterDisconnectWorker(applicationContext)
+                sharedPreferences.edit {
+                    putBoolean(AppConstants.NETWORK_STATUS_KEY, false)
+                }
+                updateNotification("Network disconnected")
+            } else {
+                updateNotification("Failed to disconnect network")
+            }
+        } catch (e: Exception) {
+            Log.e(AppConstants.SERVICE_TAG, "Failed to disconnect network", e)
+        } finally {
+            isDisconnecting.set(false)
         }
     }
-    private fun startNotificationTimer() {
+    private fun startNotificationTimer(startTimestampMillis: Long? = null) {
         stopNotificationTimer()
         if (!sharedPreferences.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)) {
             updateNotification("Monitoring mobile data connection...")
@@ -188,7 +252,8 @@ class MobileDataMonitorService : Service() {
         }
         notificationTimerJob = serviceScope.launch {
             val disconnectTimerMinutes = sharedPreferences.getInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
-            val disconnectTimestamp = sharedPreferences.getLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
+            val disconnectTimestamp = startTimestampMillis
+            ?: sharedPreferences.getLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
             val targetDisconnectTimeMillis =
             DisconnectCountdown.deadlineMillis(disconnectTimestamp, disconnectTimerMinutes)
             while (isActive) {
@@ -209,47 +274,93 @@ class MobileDataMonitorService : Service() {
         notificationTimerJob?.cancel()
         notificationTimerJob = null
     }
+    private var cellularCallback: ConnectivityManager.NetworkCallback? = null
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    private fun handleNetworkConnected() {
+        serviceScope.launch {
+            if (isServiceEnabled(applicationContext)) {
+                val now = System.currentTimeMillis()
+                WorkerHelper.unregisterDisconnectWorker(applicationContext)
+                WorkerHelper.registerDisconnectWorker(applicationContext)
+                sharedPreferences.edit(commit = true) {
+                    putBoolean(AppConstants.NETWORK_STATUS_KEY, true)
+                    putLong(AppConstants.DISCONNECT_TIMESTAMP, now)
+                }
+                startNotificationTimer(now)
+            }
+        }
+    }
+    private fun handleNetworkDisconnected() {
+        serviceScope.launch {
+            delay(300)
+            if (!WorkerHelper.isMobileOnAllNetworks(applicationContext)) {
+                WorkerHelper.unregisterDisconnectWorker(applicationContext)
+                stopNotificationTimer()
+                sharedPreferences.edit {
+                    putBoolean(AppConstants.NETWORK_STATUS_KEY, false)
+                }
+                updateNotification("Monitoring mobile data connection...")
+            }
+        }
+    }
     private fun registerNetworkCallback() {
-        val networkRequest = NetworkRequest.Builder()
+        unregisterNetworkCallback()
+        val cellRequest = NetworkRequest.Builder()
         .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
-        val wiFiAlso = sharedPreferences.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
-        if (wiFiAlso) networkRequest.addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-        networkCallback = object : ConnectivityManager.NetworkCallback() {
+        .build()
+        val cellCb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 super.onAvailable(network)
-                Log.d(AppConstants.SERVICE_TAG, "Network available: $network")
-                serviceScope.launch {
-                    if (isServiceEnabled(applicationContext)) {
-                        WorkerHelper.unregisterDisconnectWorker(applicationContext)
-                        WorkerHelper.registerDisconnectWorker(applicationContext)
-                        sharedPreferences.edit {
-                            putBoolean(AppConstants.NETWORK_STATUS_KEY, true)
-                            putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
-                        }
-                        stopNotificationTimer()
-                        startNotificationTimer()
-                    }
-                }
+                Log.d(AppConstants.SERVICE_TAG, "Cellular available: $network")
+                activeCellularNetworks.add(network)
+                handleNetworkConnected()
             }
             override fun onLost(network: Network) {
                 super.onLost(network)
-                if (!WorkerHelper.isMobileOnAllNetworks(applicationContext)) {
-                    WorkerHelper.unregisterDisconnectWorker(applicationContext)
-                    stopNotificationTimer()
-                    sharedPreferences.edit {
-                        putBoolean(AppConstants.NETWORK_STATUS_KEY, false)
-                    }
-                    updateNotification("Monitoring mobile data connection...")
-                }
+                Log.d(AppConstants.SERVICE_TAG, "Cellular lost: $network")
+                activeCellularNetworks.remove(network)
+                handleNetworkDisconnected()
             }
         }
-        connectivityManager.registerNetworkCallback(networkRequest.build(), networkCallback)
+        cellularCallback = cellCb
+        connectivityManager.registerNetworkCallback(cellRequest, cellCb)
+        val wiFiAlso = sharedPreferences.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
+        if (wiFiAlso) {
+            val wifiRequest = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+            val wifiCb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    super.onAvailable(network)
+                    Log.d(AppConstants.SERVICE_TAG, "Wi-Fi available: $network")
+                    activeWifiNetworks.add(network)
+                    handleNetworkConnected()
+                }
+                override fun onLost(network: Network) {
+                    super.onLost(network)
+                    Log.d(AppConstants.SERVICE_TAG, "Wi-Fi lost: $network")
+                    activeWifiNetworks.remove(network)
+                    handleNetworkDisconnected()
+                }
+            }
+            wifiCallback = wifiCb
+            connectivityManager.registerNetworkCallback(wifiRequest, wifiCb)
+        }
     }
     private fun unregisterNetworkCallback() {
         try {
-            connectivityManager.unregisterNetworkCallback(networkCallback)
-        } catch (e: IllegalArgumentException) {
-            Log.e(AppConstants.SERVICE_TAG, "Error unregistering network callback: ${e.message}")
+            cellularCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
+            cellularCallback = null
+            activeWifiNetworks.clear()
+            activeCellularNetworks.clear()
+        } catch (e: Exception) {
+            Log.e(AppConstants.SERVICE_TAG, "Error unregistering cellular callback: ${e.message}")
+        }
+        try {
+            wifiCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
+            wifiCallback = null
+        } catch (e: Exception) {
+            Log.e(AppConstants.SERVICE_TAG, "Error unregistering wifi callback: ${e.message}")
         }
     }
 }
