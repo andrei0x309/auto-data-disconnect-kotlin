@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.edit
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
@@ -93,10 +94,10 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
-        val mainLayout = findViewById<ConstraintLayout>(R.id.container)
+        val mainLayout: ConstraintLayout? = findViewById(R.id.container)
 
         // Get pref
-        val boolAppEnabled = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, true)
+        val boolAppEnabled = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
         val boolLogsEnabled = sharedPrefs.getBoolean(AppConstants.IS_LOGS_ENABLED_KEY, true)
         var networkStatus = sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)
         var boolWiFIAlso = sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
@@ -136,8 +137,13 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             imm.hideSoftInputFromWindow(it.windowToken, 0)
         }
 
-        swAppEnable.setOnCheckedChangeListener { _, isChecked ->
+        swAppEnable.setOnCheckedChangeListener { buttonView, isChecked ->
             if (isChecked) {
+                if (!PrivilegeHelper.hasAnyPrivilege()) {
+                    buttonView.isChecked = false
+                    alertNoRoot()
+                    return@setOnCheckedChangeListener
+                }
                 boolWiFIAlso = sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
                 networkStatus = sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)
                 MobileDataMonitorService.enableService(applicationContext)
@@ -301,6 +307,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         super.onCreate(savedInstanceState)
 
         setContentView(R.layout.activity_main)
@@ -342,6 +349,10 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         )
         setupActionBarWithNavController(navController, appBarConfiguration)
         navView.setupWithNavController(navController)
+
+        supportActionBar?.setDisplayShowHomeEnabled(true)
+        supportActionBar?.setLogo(R.drawable.ic_logo)
+        supportActionBar?.setDisplayUseLogoEnabled(true)
 
         val isServiceEnabled = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, true)
 

@@ -27,7 +27,7 @@
 
     <!-- Privilege Dialog & Toast Messages -->
     <string name="privilege_dialog_title">Privilege Check</string>
-    <string name="privilege_dialog_message">This app requires either a running Shizuku service or Root access to disconnect mobile data.\n\nStart Shizuku via Wireless Debugging (or ensure your device is rooted) and tap \"Grant Shizuku / Root Rights\".</string>
+    <string name="privilege_dialog_message">This app requires either a running Shizuku service or Root access to disconnect mobile data.\n\nStart Shizuku via USB Debugging (ADB) or Wireless Debugging (or ensure your device is rooted) and tap \"Grant Shizuku / Root Rights\".</string>
     <string name="shizuku_granted">Shizuku permission granted</string>
     <string name="shizuku_already_granted">Shizuku permission is already granted</string>
     <string name="shizuku_denied">Shizuku permission denied</string>

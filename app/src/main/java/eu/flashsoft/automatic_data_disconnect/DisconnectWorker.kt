@@ -63,9 +63,9 @@ class DisconnectWorker(appContext: Context, workerParams: WorkerParameters) :
             "Disconnect Worker: doWork, also WIFI: $isWifiDisconnectEnabled",
         )
 
-        disableMobileData(isWifiDisconnectEnabled)
+        val cmdSuccess = disableMobileData(isWifiDisconnectEnabled)
         Thread.sleep(1500)
-        val disableSuccess = !WorkerHelper.isMobileOnAllNetworks(applicationContext)
+        val disableSuccess = cmdSuccess && !WorkerHelper.isMobileOnAllNetworks(applicationContext)
 
         if (logOn) {
             writeLogLine(

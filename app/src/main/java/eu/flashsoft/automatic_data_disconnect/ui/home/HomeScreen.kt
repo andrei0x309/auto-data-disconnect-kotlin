@@ -1,5 +1,6 @@
 package eu.flashsoft.automatic_data_disconnect.ui.home
 
+import android.annotation.SuppressLint
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -20,13 +21,15 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import eu.flashsoft.automatic_data_disconnect.R
+import eu.flashsoft.automatic_data_disconnect.ui.theme.AppTheme
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun HomeScreen(
@@ -80,7 +83,6 @@ fun HomeScreen(
             AndroidView(factory = { appSwitch })
         }
 
-        // WiFi Disconnect Switch Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,5 +150,31 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+@SuppressLint("SetTextI18n")
+@Preview(showBackground = true, showSystemUi = false)
+@Composable
+fun HomeScreenPreview() {
+    val context = LocalContext.current
+    val grantRootBtn = Button(context).apply { text = "Grant Root Rights" }
+    val appSwitch = SwitchCompat(context).apply { isChecked = true }
+    val wifiSwitch = SwitchCompat(context).apply { isChecked = false }
+    val logsSwitch = SwitchCompat(context).apply { isChecked = true }
+    val timerMinTextEdit = EditText(context).apply { setText("5") }
+    val timerTextView = TextView(context).apply { text = "00:05" }
+    val statusTextView = TextView(context).apply { text = "Running" }
+
+    AppTheme {
+        HomeScreen(
+            grantRootBtn = grantRootBtn,
+            appSwitch = appSwitch,
+            wifiSwitch = wifiSwitch,
+            logsSwitch = logsSwitch,
+            timerMinTextEdit = timerMinTextEdit,
+            timerTextView = timerTextView,
+            statusTextView = statusTextView
+        )
     }
 }
