@@ -3,12 +3,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import rikka.shizuku.Shizuku
 import java.io.DataOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+
 enum class PrivilegeBackend {
     SHIZUKU,
     ROOT,
@@ -17,6 +20,8 @@ enum class PrivilegeBackend {
 object PrivilegeHelper {
     private const val TAG = "PrivilegeHelper"
     const val SHIZUKU_REQUEST_CODE = 3090
+    @Volatile
+    private var cachedShellService: IShellService? = null
     fun isShizukuAvailable(): Boolean {
         return try {
             Shizuku.pingBinder()
@@ -36,8 +41,7 @@ object PrivilegeHelper {
         if (!RootUtil.isDeviceRooted) return false
         return try {
             val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
-            val exitCode = process.waitFor()
-            exitCode == 0
+            process.waitFor() == 0
         } catch (_: Throwable) {
             false
         }
@@ -56,12 +60,18 @@ object PrivilegeHelper {
             if (executeViaShizuku(context, commands)) return true
             Log.w(TAG, "Shizuku execution failed, attempting root fallback")
         }
-        Log.d(TAG, "Executing commands via Root (su)")
-        return executeViaRoot(commands)
+        if (hasRootAccess()) {
+            Log.d(TAG, "Executing commands via Root (su)")
+            return executeViaRoot(commands)
+        }
+        return false
     }
-    private fun executeViaShizuku(context: Context, commands: List<String>): Boolean {
+    private fun getOrBindShizukuService(context: Context): IShellService? {
+        val existing = cachedShellService
+        if (existing != null && existing.asBinder().pingBinder()) {
+            return existing
+        }
         val latch = CountDownLatch(1)
-        var service: IShellService? = null
         val userServiceArgs = Shizuku.UserServiceArgs(
             ComponentName(context.packageName, ShellUserService::class.java.name)
         )
@@ -72,32 +82,39 @@ object PrivilegeHelper {
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                 if (binder != null && binder.pingBinder()) {
-                    service = IShellService.Stub.asInterface(binder)
+                    cachedShellService = IShellService.Stub.asInterface(binder)
                 }
                 latch.countDown()
             }
             override fun onServiceDisconnected(name: ComponentName?) {
-                service = null
+                cachedShellService = null
             }
         }
+        Handler(Looper.getMainLooper()).post {
+            try {
+                Shizuku.bindUserService(userServiceArgs, connection)
+            } catch (e: Exception) {
+                Log.e(TAG, "bindUserService failed", e)
+                latch.countDown()
+            }
+        }
+        latch.await(5, TimeUnit.SECONDS)
+        return cachedShellService
+    }
+    private fun executeViaShizuku(context: Context, commands: List<String>): Boolean {
         return try {
-            Shizuku.bindUserService(userServiceArgs, connection)
-            latch.await(5, TimeUnit.SECONDS)
-            val shell = service ?: return false
+            val shell = getOrBindShizukuService(context) ?: return false
             var allSucceeded = true
             for (cmd in commands) {
                 val exitCode = shell.runCommand(cmd)
+                Log.d(TAG, "Shizuku cmd '$cmd' exited with $exitCode")
                 if (exitCode != 0) allSucceeded = false
             }
             allSucceeded
         } catch (e: Exception) {
             Log.e(TAG, "Shizuku UserService error", e)
+            cachedShellService = null
             false
-        } finally {
-            try {
-                Shizuku.unbindUserService(userServiceArgs, connection, false)
-            } catch (_: Exception) {
-            }
         }
     }
     private fun executeViaRoot(commands: List<String>): Boolean {

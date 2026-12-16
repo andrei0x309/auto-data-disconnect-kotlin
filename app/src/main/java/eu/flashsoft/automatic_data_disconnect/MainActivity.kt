@@ -56,6 +56,17 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                 Toast.makeText(applicationContext, getString(msgRes), Toast.LENGTH_LONG).show()
             }
         }
+    
+    private val shizukuBinderListener = Shizuku.OnBinderReceivedListener {
+    runOnUiThread {
+        if (PrivilegeHelper.hasAnyPrivilege()) {
+            val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
+            if (::swAppEnable.isInitialized && sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)) {
+                swAppEnable.isChecked = true
+                }
+            }
+        }
+    }
 
     @SuppressLint("SetTextI18n")
     fun homeFragmentLoaded() {
@@ -147,6 +158,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                 boolWiFIAlso = sharedPrefs.getBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
                 networkStatus = sharedPrefs.getBoolean(AppConstants.NETWORK_STATUS_KEY, false)
                 MobileDataMonitorService.enableService(applicationContext)
+                OemHelper.showBackgroundSetupDialogIfNeeded(this)
                 sharedPrefs.edit {
                     putBoolean(AppConstants.IS_LOGS_ENABLED_KEY, true)
                     putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
@@ -312,24 +324,27 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
         setContentView(R.layout.activity_main)
 
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
 
         val sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
 
         if (!sharedPrefs.contains(AppConstants.PREFERENCES_INITIALIZED_KEY)) {
             sharedPrefs.edit {
                 putBoolean(AppConstants.PREFERENCES_INITIALIZED_KEY, true)
-                putBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, true)
+                putBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
                 putBoolean(AppConstants.IS_LOGS_ENABLED_KEY, true)
                 putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
                 putInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
                 putBoolean(AppConstants.NETWORK_STATUS_KEY, WorkerHelper.isMobileOnAllNetworks(applicationContext))
                 putBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
             }
-
-            if (PrivilegeHelper.getActiveBackend() == PrivilegeBackend.NONE && !PrivilegeHelper.isShizukuAvailable()) {
-                alertNoRoot()
-            }
+        }
+        val hasPrivilege = PrivilegeHelper.hasAnyPrivilege()
+        if (!hasPrivilege) {
+            sharedPrefs.edit { putBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false) }
+            stopApp(applicationContext)
+            alertNoRoot()
         }
 
         val navView: BottomNavigationView = findViewById(R.id.nav_view)
@@ -354,7 +369,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         supportActionBar?.setLogo(R.drawable.ic_logo)
         supportActionBar?.setDisplayUseLogoEnabled(true)
 
-        val isServiceEnabled = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, true)
+        val isServiceEnabled = hasPrivilege && sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
 
         Log.d(AppConstants.MAIN_ACTIVITY_TAG, " isServiceEnabled $isServiceEnabled ")
 
@@ -397,6 +412,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     override fun onDestroy() {
         super.onDestroy()
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderListener)
         activityScope.cancel()
     }
 

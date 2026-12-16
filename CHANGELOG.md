@@ -1,5 +1,7 @@
 # Changelog
 
+## Version Code 7
+
 ## Version Code 6
 
 - refactored to work with SDK 37
@@ -22,4 +24,4 @@
 
 ## Version Code 1
 
-- initial release 
+- initial release
