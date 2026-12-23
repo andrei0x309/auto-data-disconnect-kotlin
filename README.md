@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/7c3be6c8-b72c-463b-9a91-281b6e853294
 
 | Main | Logs | About |
 | :---: | :---: | :---: |
-| ![Main Tab](app_screenshots/01_control_dark.webp?v=2) | ![Logs Tab](app_screenshots/02_logs_dark.webp?v=2) | ![About Menu](03_about_dark/context.webp) |
+| ![Main Tab](app_screenshots/01_control_dark.webp?v=2) | ![Logs Tab](app_screenshots/02_logs_dark.webp?v=2) | ![About Menu](app_screenshots/03_about_dark.webp) |
 
 ## Changelog
 
