@@ -16,6 +16,8 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import android.graphics.Color as AndroidColor
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -25,7 +27,6 @@ import androidx.core.content.edit
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
-import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import eu.flashsoft.automatic_data_disconnect.ui.theme.AppTheme
@@ -353,7 +354,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
 
         sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
@@ -381,14 +384,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                             R.id.navigation_home, R.id.navigation_dashboard, R.id.navigation_notifications
                         )
                     )
-                    setupActionBarWithNavController(navController, appBarConfiguration)
                 }
             }
         }, true)
-
-        supportActionBar?.setDisplayShowHomeEnabled(true)
-        supportActionBar?.setLogo(R.drawable.ic_logo)
-        supportActionBar?.setDisplayUseLogoEnabled(true)
 
         val isServiceEnabled = sharedPrefs.getBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
 

@@ -42,7 +42,7 @@ async function main() {
   console.log(`🚀 Publishing ${tag} via GitHub CLI...`);
   console.log(`\n--- Release Notes Preview ---\n${notes}\n-----------------------------\n`);
 
-  await $`gh release create ${tag} ${CONFIG.debugApkPath} --title "Release ${version}" --notes ${notes} --prerelease`;
+  await $`gh release create ${tag} ${CONFIG.debugApkPath} --title "Release ${version}" --notes ${notes} --generate-notes`;
 
   console.log("🎉 Done!");
 }

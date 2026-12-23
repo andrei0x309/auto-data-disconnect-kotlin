@@ -1,5 +1,11 @@
 # Changelog
 
+## Version Code 8 (3.0.1)
+
+- enabled full edge-to-edge display support (`enableEdgeToEdge`) with unified status bar styling and Compose `TopAppBar`
+- enabled R8 code minification/obfuscation (`minifyEnabled true`) and resource shrinking (`shrinkResources true`) with ProGuard keep rules for Shizuku, AIDL, and WorkManager
+- improved memory efficiency and reduced release bundle size
+
 ## Version Code 7 (3.0.0)
 
 - added Shizuku support for non-rooted devices (Android 10 via ADB and Android 11+ via Wireless Debugging) alongside Root
