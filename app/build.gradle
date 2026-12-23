@@ -22,7 +22,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -77,6 +78,9 @@ dependencies {
     implementation libs.androidx.navigation.fragment.ktx
 
     implementation libs.androidx.navigation.ui.ktx
+
+    // Add activity-ktx for ComponentActivity.enableEdgeToEdge()
+    implementation "androidx.activity:activity-ktx:1.10.0"
 
     // Compose
     implementation platform(libs.androidx.compose.bom)

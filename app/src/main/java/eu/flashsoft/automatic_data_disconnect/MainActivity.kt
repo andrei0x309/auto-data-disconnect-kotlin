@@ -15,21 +15,24 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.edit
-import androidx.core.view.WindowCompat
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import eu.flashsoft.automatic_data_disconnect.ui.theme.AppTheme
 import kotlinx.coroutines.*
 import rikka.shizuku.Shizuku
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -350,45 +353,38 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        setContentView(R.layout.activity_main)
-
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
-        Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener);
 
         sharedPrefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
 
-        if (!sharedPrefs.contains(AppConstants.PREFERENCES_INITIALIZED_KEY)) {
-            sharedPrefs.edit {
-                putBoolean(AppConstants.PREFERENCES_INITIALIZED_KEY, true)
-                putBoolean(AppConstants.IS_SERVICE_ENABLED_KEY, false)
-                putBoolean(AppConstants.IS_LOGS_ENABLED_KEY, true)
-                putLong(AppConstants.DISCONNECT_TIMESTAMP, System.currentTimeMillis())
-                putInt(AppConstants.DISCONNECT_TIMER_KEY, 15)
-                putBoolean(AppConstants.NETWORK_STATUS_KEY, WorkerHelper.isMobileOnAllNetworks(applicationContext))
-                putBoolean(AppConstants.IS_WIFI_DISCONNECT_ENABLED_KEY, false)
+        setContent {
+            AppTheme {
+                MainScreen(
+                    navControllerProvider = {
+                        val navHostFragment = supportFragmentManager.findFragmentById(R.id.nav_host_container) as? NavHostFragment
+                        navHostFragment?.navController
+                    }
+                )
             }
         }
 
-        val navView: BottomNavigationView = findViewById(R.id.nav_view)
-
-        val navHostFragment =
-        supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
-        val navController: NavController = navHostFragment.navController
-
-        navController.addOnDestinationChangedListener { _, destination, _ ->
-            Log.d(AppConstants.MAIN_ACTIVITY_TAG, "Destination changed ${destination.id} ${R.id.navigation_home}")
-        }
-
-        val appBarConfiguration = AppBarConfiguration(
-            setOf(
-                R.id.navigation_home, R.id.navigation_dashboard, R.id.navigation_notifications
-            )
-        )
-        setupActionBarWithNavController(navController, appBarConfiguration)
-        navView.setupWithNavController(navController)
+        supportFragmentManager.registerFragmentLifecycleCallbacks(object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+            override fun onFragmentResumed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
+                if (f is NavHostFragment) {
+                    val navController = f.navController
+                    navController.addOnDestinationChangedListener { _, destination, _ ->
+                        Log.d(AppConstants.MAIN_ACTIVITY_TAG, "Destination changed ${destination.id} ${R.id.navigation_home}")
+                    }
+                    val appBarConfiguration = AppBarConfiguration(
+                        setOf(
+                            R.id.navigation_home, R.id.navigation_dashboard, R.id.navigation_notifications
+                        )
+                    )
+                    setupActionBarWithNavController(navController, appBarConfiguration)
+                }
+            }
+        }, true)
 
         supportActionBar?.setDisplayShowHomeEnabled(true)
         supportActionBar?.setLogo(R.drawable.ic_logo)
@@ -461,7 +457,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             awaitingRootPromptResult = false
             activityScope.launch {
                 // Give Magisk/KernelSU 250ms to commit the grant decision
-                kotlinx.coroutines.delay(250L)
+                delay(250L.milliseconds)
                 val granted = withContext(Dispatchers.IO) {
                     PrivilegeHelper.hasRootAccess()
                 }
@@ -522,7 +518,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                     timerTextView.visibility = View.VISIBLE
                 }
 
-                delay(1000L)
+                delay(1000L.milliseconds)
             }
         }
         Log.d(AppConstants.SERVICE_TAG, "Timer started")

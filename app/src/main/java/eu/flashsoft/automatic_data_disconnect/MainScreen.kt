@@ -3,6 +3,7 @@ package eu.flashsoft.automatic_data_disconnect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material.BottomNavigation
 import androidx.compose.material.BottomNavigationItem
 import androidx.compose.material.Icon
@@ -10,25 +11,28 @@ import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnAttach
+import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.navigation.NavController
+import androidx.navigation.fragment.NavHostFragment
 
 @Composable
 fun MainScreen(
     navControllerProvider: () -> NavController?,
     modifier: Modifier = Modifier
 ) {
-    var currentRouteId by remember { mutableStateOf(R.id.navigation_home) }
+    var currentRouteId by remember { mutableIntStateOf(R.id.navigation_home) }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().systemBarsPadding(),
         bottomBar = {
             BottomNavigation {
                 BottomNavigationItem(
@@ -66,6 +70,16 @@ fun MainScreen(
                 factory = { context ->
                     FragmentContainerView(context).apply {
                         id = R.id.nav_host_container
+                        doOnAttach { v ->
+                            val activity = v.context as? FragmentActivity
+                            if (activity != null && activity.supportFragmentManager.findFragmentById(id) == null) {
+                                val navHostFragment = NavHostFragment.create(R.navigation.mobile_navigation)
+                                activity.supportFragmentManager.beginTransaction()
+                                    .add(id, navHostFragment)
+                                    .setPrimaryNavigationFragment(navHostFragment)
+                                    .commit()
+                            }
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxSize()
