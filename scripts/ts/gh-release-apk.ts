@@ -5,8 +5,8 @@ import { $ } from "bun";
 // 1. CONFIGURATION VARIABLES
 // ==========================================
 const CONFIG = {
-  buildGradlePath: "./android/app/build.gradle",
-  debugApkPath: "./android/app/build/outputs/apk/debug/app-debug.apk",
+  buildGradlePath: "./app/build.gradle",
+  releaseApkPath: "./app/build/outputs/apk/release/app-release.apk",
   changelogPath: "./CHANGELOG.md",
 };
 
@@ -15,8 +15,8 @@ const CONFIG = {
 // ==========================================
 async function main() {
   // Verify APK exists
-  if (!(await Bun.file(CONFIG.debugApkPath).exists())) {
-    throw new Error(`APK not found at: ${CONFIG.debugApkPath}`);
+  if (!(await Bun.file(CONFIG.releaseApkPath).exists())) {
+    throw new Error(`APK not found at: ${CONFIG.releaseApkPath}`);
   }
 
   // Extract versionName from build.gradle
@@ -42,7 +42,7 @@ async function main() {
   console.log(`🚀 Publishing ${tag} via GitHub CLI...`);
   console.log(`\n--- Release Notes Preview ---\n${notes}\n-----------------------------\n`);
 
-  await $`gh release create ${tag} ${CONFIG.debugApkPath} --title "Release ${version}" --notes ${notes} --generate-notes`;
+  await $`gh release create ${tag} ${CONFIG.releaseApkPath} --title "Release ${version}" --notes ${notes} --generate-notes`;
 
   console.log("🎉 Done!");
 }
